@@ -1,0 +1,36 @@
+begin;
+create table public.design_orders (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade, brief jsonb not null, status text not null default 'Submitted', created_at timestamptz not null default now());
+alter table public.design_orders enable row level security;
+revoke all on public.design_orders from anon, authenticated;
+grant select on public.design_orders to authenticated;
+grant insert (user_id, brief) on public.design_orders to authenticated;
+create policy own_orders_read on public.design_orders for select to authenticated using (auth.uid() = user_id);
+create policy own_orders_insert on public.design_orders for insert to authenticated with check (auth.uid() = user_id);
+
+create table public.staff (user_id uuid primary key references auth.users(id) on delete cascade);
+alter table public.staff enable row level security;
+revoke all on public.staff from anon, authenticated;
+create function public.is_staff() returns boolean language sql stable security definer set search_path = '' as $$ select exists(select 1 from public.staff where user_id = auth.uid()); $$;
+revoke all on function public.is_staff() from public;
+grant execute on function public.is_staff() to authenticated;
+create policy staff_read on public.design_orders for select to authenticated using (public.is_staff());
+grant update (status) on public.design_orders to authenticated;
+create policy staff_update on public.design_orders for update to authenticated using (public.is_staff()) with check (public.is_staff());
+alter table public.design_orders add constraint valid_status check (status in ('Submitted','Quoted','In progress','Ready','Completed','Cancelled'));
+
+alter table public.design_orders add column quote_cents integer check (quote_cents >= 0), add column payment_status text not null default 'Unpaid' check(payment_status in ('Unpaid','Paid','Refunded')), add column payment_reference text, add column delivery_path text;
+grant update (quote_cents,payment_status,payment_reference,delivery_path) on public.design_orders to authenticated;
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values ('references','references',false,10485760,array['image/jpeg','image/png','image/webp','application/pdf']),('deliveries','deliveries',false,52428800,array['image/jpeg','image/png','image/webp','application/pdf','application/zip']);
+create policy reference_upload on storage.objects for insert to authenticated with check(bucket_id='references' and (storage.foldername(name))[1]=auth.uid()::text and exists(select 1 from public.design_orders o where o.id::text=(storage.foldername(name))[2] and o.user_id=auth.uid()));
+create policy reference_read on storage.objects for select to authenticated using(bucket_id='references' and ((storage.foldername(name))[1]=auth.uid()::text or public.is_staff()));
+create policy delivery_upload on storage.objects for insert to authenticated with check(bucket_id='deliveries' and public.is_staff());
+create policy delivery_read on storage.objects for select to authenticated using(bucket_id='deliveries' and (public.is_staff() or exists(select 1 from public.design_orders o where o.user_id=auth.uid() and o.payment_status='Paid' and o.delivery_path=name)));
+create table public.order_events(id bigint generated always as identity primary key, order_id uuid not null references public.design_orders(id) on delete cascade, user_id uuid not null references auth.users(id) on delete cascade, message text not null, created_at timestamptz default now());
+alter table public.order_events enable row level security;
+revoke all on public.order_events from anon,authenticated;
+grant select on public.order_events to authenticated;
+create policy event_read on public.order_events for select to authenticated using(user_id=auth.uid() or public.is_staff());
+create function public.record_order_event() returns trigger language plpgsql security definer set search_path='' as $$ begin insert into public.order_events(order_id,user_id,message) values(new.id,new.user_id,'Order: '||new.status||' / '||new.payment_status); return new; end; $$;
+create trigger order_event after insert or update of status,payment_status,quote_cents,delivery_path on public.design_orders for each row execute function public.record_order_event();
+revoke all on function public.record_order_event() from public, anon, authenticated;
+commit;
