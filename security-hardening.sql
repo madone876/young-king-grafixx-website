@@ -1,0 +1,3 @@
+revoke execute on function public.rls_auto_enable() from public,anon,authenticated;
+revoke execute on function public.validate_social_post() from public,anon,authenticated;
+alter policy delivery_read on storage.objects using (bucket_id='deliveries' and (public.is_staff() or exists(select 1 from public.design_orders o where o.user_id=auth.uid() and o.payment_status='Paid' and o.status in ('Ready','Completed') and o.delivery_path=objects.name)));
