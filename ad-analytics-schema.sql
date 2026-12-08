@@ -1,0 +1,10 @@
+begin;
+create table public.ad_daily_metrics(campaign_id uuid references public.ad_campaigns(id) on delete cascade, day date not null, impressions bigint not null default 0, clicks bigint not null default 0, primary key(campaign_id,day));
+alter table public.ad_daily_metrics enable row level security;
+revoke all on public.ad_daily_metrics from anon,authenticated;
+grant select on public.ad_daily_metrics to authenticated;
+create policy ad_metrics_read on public.ad_daily_metrics for select to authenticated using(public.is_staff() or exists(select 1 from public.ad_campaigns c where c.id=campaign_id and c.user_id=auth.uid()));
+create function public.record_ad_event(campaign uuid,event_kind text) returns void language plpgsql security definer set search_path='' as $$ begin if event_kind not in ('impression','click') or not exists(select 1 from public.ad_campaigns c where c.id=campaign and c.status='Approved' and c.payment_status='Paid' and now()>=c.starts_at and now()<c.ends_at) then return; end if; insert into public.ad_daily_metrics(campaign_id,day,impressions,clicks) values(campaign,current_date,(event_kind='impression')::int,(event_kind='click')::int) on conflict(campaign_id,day) do update set impressions=public.ad_daily_metrics.impressions+excluded.impressions,clicks=public.ad_daily_metrics.clicks+excluded.clicks; end; $$;
+revoke all on function public.record_ad_event(uuid,text) from public;
+grant execute on function public.record_ad_event(uuid,text) to anon,authenticated;
+commit;
