@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /admin.html
+Disallow: /ad-admin.html
+Disallow: /portfolio-admin.html
+Disallow: /policies.html
+Sitemap: https://youngkinggrafixx.pages.dev/sitemap.xml
