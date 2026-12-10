@@ -459,3 +459,6 @@ footer a { color: var(--cyan); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Package checkout: preserve existing visual theme. */
+.order-extras{border:1px solid #76613c;border-radius:12px;padding:16px;margin:18px 0;min-width:0}.order-extras legend{padding:0 8px;font-weight:700}.order-extras label{display:flex;align-items:center;gap:12px;margin:8px 0;cursor:pointer}.order-extras input[type=checkbox]{width:20px;height:20px;flex:none;margin:0;accent-color:#edbd60}.checkout-summary{border:1px solid #8e7447;border-radius:12px;padding:16px;margin:16px 0;background:#181b2d;color:#fff;overflow-wrap:anywhere}.checkout-summary strong{color:#f4c66a}.checkout-summary[hidden],#order-attachments[hidden],#order-guest-note[hidden],#whatsapp-order[hidden],#save-order[hidden]{display:none!important}#order-status{overflow-wrap:anywhere}#brief-files{max-width:100%}
