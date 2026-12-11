@@ -29,3 +29,36 @@ jobs:
           test -s "$work/catalog"
           docker run --rm --network none -v "$work:/backup:ro" postgres:17 pg_restore --file=/dev/null /backup/database.dump
           echo 'Archive checksum, decryption and SQL extraction passed. No production connection used.'
+      - name: Restore business table data into isolated PostgreSQL
+        env:
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'docker rm -f ykg-recovery >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          printf '%s\n' "$BACKUP_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt --output "$work/database.dump" encrypted/database.dump.gpg
+          docker run -d --name ykg-recovery --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$work:/backup:ro" postgres:17 >/dev/null
+          for i in $(seq 1 60); do
+            if docker exec ykg-recovery pg_isready -U postgres >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec ykg-recovery pg_isready -U postgres
+          docker exec ykg-recovery psql -U postgres -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS public;'
+          docker exec ykg-recovery pg_restore --list /backup/database.dump > "$work/catalog"
+          python3 - "$work/catalog" "$work/selected" <<'PY'
+          import sys,re
+          lines=open(sys.argv[1]).readlines()
+          names={'design_orders','ad_campaigns','digital_products','digital_purchases','support_tickets','support_messages','portfolio_items'}
+          selected=[]
+          for line in lines:
+              m=re.search(r'\b(TABLE DATA|TABLE) public (\S+) ',line)
+              if m and m.group(2) in names:
+                  selected.append(line)
+          for name in names:
+              assert any(re.search(r'\bTABLE public '+name+r' ',s) for s in selected),name
+              assert any(re.search(r'\bTABLE DATA public '+name+r' ',s) for s in selected),name
+          open(sys.argv[2],'w').writelines(selected)
+          PY
+          docker exec ykg-recovery pg_restore --exit-on-error --no-owner --no-privileges --use-list=/backup/selected -U postgres -d postgres /backup/database.dump > "$work/restore.log" 2>&1 || { echo 'Isolated table restoration failed; schema dependencies require review.'; exit 1; }
+          docker exec ykg-recovery psql -U postgres -v ON_ERROR_STOP=1 -c "select 'design_orders' as resource,count(*) from public.design_orders union all select 'ad_campaigns',count(*) from public.ad_campaigns union all select 'digital_products',count(*) from public.digital_products union all select 'digital_purchases',count(*) from public.digital_purchases union all select 'support_tickets',count(*) from public.support_tickets union all select 'support_messages',count(*) from public.support_messages union all select 'portfolio_items',count(*) from public.portfolio_items;"
