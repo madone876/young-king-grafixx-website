@@ -19,4 +19,4 @@ self.addEventListener('notificationclick',event=>{
 });
 
 // Generic notifications avoid exposing customer details on a lock screen.
-self.addEventListener('push',event=>{event.waitUntil(self.registration.showNotification('YOUNG KING GRAFIXX',{body:'You have a new account update. Sign in to view it.',tag:'ykg-account-update',data:{url:'/#members'}}));});
+self.addEventListener('push',event=>{event.waitUntil(self.registration.showNotification('YOUNG KING GRAFIXX',{body:'You have a new account update. Sign in to view it.',tag:'ykg-account-update',renotify:true,data:{url:'/#members'},timestamp:Date.now()}));});
