@@ -3,4 +3,9 @@ Disallow: /admin.html
 Disallow: /ad-admin.html
 Disallow: /portfolio-admin.html
 Disallow: /policies.html
+Disallow: /store-admin.html
+Disallow: /analytics-admin.html
+Disallow: /activity-admin.html
+Disallow: /security-admin.html
+Disallow: /support-tickets.html
 Sitemap: https://youngkinggrafixx.pages.dev/sitemap.xml
