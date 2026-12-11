@@ -464,3 +464,12 @@ footer a { color: var(--cyan); }
 .order-extras{border:1px solid #76613c;border-radius:12px;padding:16px;margin:18px 0;min-width:0}.order-extras legend{padding:0 8px;font-weight:700}.order-extras label{display:flex;align-items:center;gap:12px;margin:8px 0;cursor:pointer}.order-extras input[type=checkbox]{width:20px;height:20px;flex:none;margin:0;accent-color:#edbd60}.checkout-summary{border:1px solid #8e7447;border-radius:12px;padding:16px;margin:16px 0;background:#181b2d;color:#fff;overflow-wrap:anywhere}.checkout-summary strong{color:#f4c66a}.checkout-summary[hidden],#order-attachments[hidden],#order-guest-note[hidden],#whatsapp-order[hidden],#save-order[hidden]{display:none!important}#order-status{overflow-wrap:anywhere}#brief-files{max-width:100%}
 
 #resume-order[hidden]{display:none!important}#order-login{display:block;margin-top:12px}#resume-order .btn{display:inline-block;margin-top:8px}
+
+/* Administrator-selected public palettes */
+html[data-ykg-theme="charcoal_gold"]{--ink:#101010;--night:#181818;--panel:#202020;--gold:#d4af37;--gold-bright:#f4d783;--cyan:#f4d783;--blue:#d4af37}
+html[data-ykg-theme="midnight_gold"]{--ink:#08111e;--night:#101c2d;--panel:#182638;--gold:#d4af37;--gold-bright:#f4d783;--cyan:#f4d783;--blue:#d4af37}
+html[data-ykg-theme="charcoal_gold"] body,html[data-ykg-theme="midnight_gold"] body{background:var(--ink)!important}
+html[data-ykg-theme="charcoal_gold"] header,html[data-ykg-theme="midnight_gold"] header,html[data-ykg-theme="charcoal_gold"] .nav-menu-panel,html[data-ykg-theme="midnight_gold"] .nav-menu-panel{background:var(--night)!important}
+html[data-ykg-theme="charcoal_gold"] :is(.tile,form,.brief-card),html[data-ykg-theme="midnight_gold"] :is(.tile,form,.brief-card){background:var(--panel)!important}
+html[data-ykg-theme="charcoal_gold"] #home>.hero,html[data-ykg-theme="midnight_gold"] #home>.hero{background:linear-gradient(135deg,var(--night),var(--panel))!important}
+html[data-ykg-theme="charcoal_gold"] #home .hero-stage,html[data-ykg-theme="midnight_gold"] #home .hero-stage{background:var(--night)!important}
