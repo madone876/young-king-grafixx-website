@@ -25,6 +25,18 @@ for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
     assert.ok(await page.locator('.ykg-admin-nav nav a').count()>=10);
     assert.ok(await page.locator('.ykg-admin-nav nav').isVisible());
    }
+   if(path==='index.html'){
+    await page.locator('a[href="#members"]').first().count();
+    await page.evaluate(()=>{location.hash='members';});
+    const guide=page.locator('.ykg-first-visit summary');
+    await guide.click({timeout:3000});
+    assert.ok(await page.locator('.ykg-first-visit').evaluate(e=>e.open));
+    assert.equal(await page.locator('#brief [name="details"]').count(),1);
+   }
+   if(path==='store.html'){
+    assert.equal(await page.locator('#featured-products').count(),1);
+    assert.equal(await page.locator('#featured-section').isVisible(),false);
+   }
    // External module imports are deliberately blocked; report their resulting errors separately.
    const unexpected=errors.filter(e=>!/Failed to fetch dynamically imported module|Importing a module script failed/i.test(e));
    assert.deepEqual(unexpected,[]);
