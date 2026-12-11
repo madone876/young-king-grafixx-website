@@ -1,0 +1,101 @@
+name: Encrypted artwork backup
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 7 * * 0'
+permissions:
+  contents: read
+concurrency:
+  group: encrypted-artwork-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Export private storage and encrypt
+        env:
+          STORAGE_KEY: ${{ secrets.SUPABASE_STORAGE_BACKUP_KEY }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$STORAGE_KEY"
+          test -n "$BACKUP_PASSWORD"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          export BACKUP_DIR="$work"
+          mkdir -p encrypted
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.parse, pathlib, hashlib, tarfile
+          base = 'https://ursfdahrtgtjrvaznqqc.supabase.co/storage/v1'
+          root = pathlib.Path(os.environ['BACKUP_DIR'])
+          headers = {'apikey': os.environ['STORAGE_KEY']}
+          def request(path, payload=None):
+              h = dict(headers)
+              if payload is not None:
+                  h['Content-Type'] = 'application/json'
+              return urllib.request.urlopen(urllib.request.Request(base+path, data=None if payload is None else json.dumps(payload).encode(), headers=h), timeout=90)
+          def quote(s):
+              return urllib.parse.quote(s, safe='')
+          manifest = []
+          try:
+              with request('/bucket') as r:
+                  buckets = json.load(r)
+              with tarfile.open(root/'artwork.tar', 'w') as archive:
+                  for bucket in buckets:
+                      bid = bucket['id']
+                      prefixes = ['']
+                      visited = set()
+                      while prefixes:
+                          prefix = prefixes.pop()
+                          if prefix in visited:
+                              continue
+                          visited.add(prefix)
+                          offset = 0
+                          while True:
+                              with request('/object/list/'+quote(bid), {'prefix':prefix,'limit':100,'offset':offset,'sortBy':{'column':'name','order':'asc'}}) as r:
+                                  rows = json.load(r)
+                              for row in rows:
+                                  name = prefix + ('/' if prefix else '') + row['name']
+                                  if row.get('id') is None:
+                                      prefixes.append(name)
+                                      continue
+                                  parts = [bid]+name.split('/')
+                                  if any(p in ('','.','..') or '\\' in p for p in parts):
+                                      raise ValueError('Unsafe object path')
+                                  tmp = root/'object.tmp'
+                                  digest = hashlib.sha256()
+                                  size = 0
+                                  with request('/object/authenticated/'+ '/'.join(map(quote,parts))) as r, tmp.open('wb') as f:
+                                      while chunk := r.read(1024*1024):
+                                          f.write(chunk)
+                                          digest.update(chunk)
+                                          size += len(chunk)
+                                  expected = (row.get('metadata') or {}).get('size')
+                                  if expected is not None and size != int(expected):
+                                      raise ValueError('Object size changed')
+                                  archive.add(tmp, arcname='objects/'+'/'.join(parts))
+                                  tmp.unlink()
+                                  manifest.append({'bucket':bid,'name':name,'size':size,'sha256':digest.hexdigest(),'metadata':row.get('metadata')})
+                              if len(rows)<100:
+                                  break
+                              offset += len(rows)
+                  (root/'manifest.json').write_text(json.dumps({'buckets':buckets,'objects':manifest}))
+                  archive.add(root/'manifest.json',arcname='manifest.json')
+              print('Exported objects:',len(manifest))
+          except Exception as e:
+              print('Storage export failed:',type(e).__name__)
+              raise SystemExit(1)
+          PY
+          printf '%s\n' "$BACKUP_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 --output encrypted/artwork.tar.gpg "$work/artwork.tar"
+          printf '%s\n' "$BACKUP_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt --output "$work/verified.tar" encrypted/artwork.tar.gpg
+          cmp "$work/artwork.tar" "$work/verified.tar"
+          (cd encrypted && sha256sum artwork.tar.gpg > SHA256SUMS)
+      - name: Retain encrypted artwork only
+        uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-artwork-${{ github.run_id }}
+          path: encrypted/
+          retention-days: 30
+          if-no-files-found: error
