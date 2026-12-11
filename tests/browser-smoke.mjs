@@ -17,7 +17,7 @@ for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
    assert.equal(response.status(),200);
    assert.ok(await page.title());
    await page.waitForTimeout(150);
-   const width=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));
+   const width=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,overflow:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>document.documentElement.clientWidth+2).slice(0,12).map(e=>({tag:e.tagName,id:e.id,cls:String(e.className),right:Math.round(e.getBoundingClientRect().right),width:Math.round(e.getBoundingClientRect().width)}))}));
    assert.ok(width.scroll<=width.client+2,'Horizontal overflow: '+JSON.stringify(width));
    if(path.endsWith('-admin.html')||path==='admin.html'){
     const menu=page.locator('.ykg-admin-nav summary');
