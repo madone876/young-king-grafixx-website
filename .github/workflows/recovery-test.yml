@@ -1,0 +1,31 @@
+name: Database recovery rehearsal
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: encrypted-database-48714892471
+          run-id: 48714892471
+          github-token: ${{ github.token }}
+          path: encrypted
+      - name: Verify and inspect recovery archive
+        env:
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          (cd encrypted && sha256sum -c SHA256SUMS)
+          printf '%s\n' "$BACKUP_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt --output "$work/database.dump" encrypted/database.dump.gpg
+          docker run --rm --network none -v "$work:/backup:ro" postgres:17 pg_restore --list /backup/database.dump > "$work/catalog"
+          test -s "$work/catalog"
+          docker run --rm --network none -v "$work:/backup:ro" postgres:17 pg_restore --file=/dev/null /backup/database.dump
+          echo 'Archive checksum, decryption and SQL extraction passed. No production connection used.'
